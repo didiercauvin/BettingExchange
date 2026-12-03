@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BettingExchange.Api/BettingExchange.Api.csproj" />
+    <Project Path="src/BettingExchange.AppHost/BettingExchange.AppHost.csproj" />
+    <Project Path="src/BettingExchange.ServiceDefaults/BettingExchange.ServiceDefaults.csproj" />
+  </Folder>
+</Solution>

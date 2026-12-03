@@ -1,0 +1,35 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+*.log
+
+# Secrets et configuration locale
+.env
+.env.*
+*.pfx
+*.key
+*.pem
+secrets.json
+appsettings.*.local.json
+
+# Angular / Node (le dossier src/betting-exchange-web a aussi son propre .gitignore)
+node_modules/
+dist/
+.angular/
+coverage/
+
+# IDE
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# OS
+.DS_Store
+Thumbs.db

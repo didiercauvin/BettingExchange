@@ -1,0 +1,32 @@
+<header class="topbar">
+  <a class="brand" routerLink="/markets">Betting Exchange</a>
+
+  @if (session.currentUser(); as user) {
+    <nav>
+      <a routerLink="/markets" routerLinkActive="active">Marchés</a>
+      <a routerLink="/account" routerLinkActive="active">Mon compte</a>
+      @if (user.isAdmin) {
+        <a routerLink="/admin" routerLinkActive="active">Admin</a>
+      }
+    </nav>
+
+    <div class="spacer"></div>
+
+    @if (session.account(); as acc) {
+      <a class="account" routerLink="/account" title="Gérer mon compte">
+        <span>Solde <strong>{{ acc.balance | money }}</strong></span>
+        <span>Exposition <strong>{{ acc.exposure | money }}</strong></span>
+        <span>Disponible <strong>{{ acc.available | money }}</strong></span>
+      </a>
+    }
+
+    <div class="who">
+      <span class="user">{{ user.username }}@if (user.isAdmin) { <small>admin</small> }</span>
+      <button type="button" class="logout" (click)="logout()">Déconnexion</button>
+    </div>
+  }
+</header>
+
+<main class="content">
+  <router-outlet />
+</main>

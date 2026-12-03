@@ -1,0 +1,176 @@
+<a routerLink="/markets" class="back-link">&larr; Marchés</a>
+
+@if (market(); as m) {
+  <h1>{{ m.eventName }} <small>{{ m.name }}</small>
+    <app-match-clock [phase]="m.phase" [minute]="m.gameMinute" [home]="m.homeGoals" [away]="m.awayGoals" />
+    <span class="badge" [class]="m.status.toLowerCase()">{{ m.status }}</span>
+  </h1>
+
+  <div class="layout">
+    <section>
+      <!-- Bouton « Cash Out » du marché, au-dessus des lignes de sélection (comme sur Betfair) -->
+      @if (marketCashOut(); as co) {
+        @if (co.show) {
+          <div class="cashout-bar">
+            <button type="button" class="cashout-btn" [class.neg]="co.result < 0"
+                    [disabled]="!co.canExit || exitBusy()"
+                    (mouseenter)="cashOutHover.set(true)" (mouseleave)="cashOutHover.set(false)"
+                    (focus)="cashOutHover.set(true)" (blur)="cashOutHover.set(false)" (click)="cashOutConfirm() ? confirmCashOut() : toggleCashOutConfirm()">
+              @if (co.canExit) {
+                <span class="line">{{ cashOutConfirm() ? 'Confirmer le Cash Out' : 'Cash Out' }} <b>{{ co.cashOut | money }}</b></span>
+                <span class="line" [class.pos]="co.result > 0" [class.neg]="co.result < 0">
+                  {{ co.result < 0 ? 'Perte' : 'Profit' }} <b>{{ co.result | money }}</b>
+                </span>
+              } @else {
+                <span class="line">Cash Out</span>
+              }
+            </button>
+            @if (cashOutConfirm() && co.canExit) {
+              <button type="button" class="link" (click)="toggleCashOutConfirm()">Annuler</button>
+            }
+            @if (!co.canExit) { <small class="cashout-reason">{{ co.reason }}</small> }
+          </div>
+        }
+      }
+      @if (exitMessage(); as msg) {
+        <p class="msg" [class.error]="msg.error">{{ msg.text }}</p>
+      }
+
+      @if (m.status === 'SUSPENDED') {
+        <div class="suspended-bar" role="status">
+          <b>Suspendu</b>
+          <span>Les nouveaux paris sont bloqués ; vous pouvez annuler vos ordres en attente.</span>
+        </div>
+      }
+      <table class="ladder" [class.suspended]="m.status !== 'OPEN'">
+        <thead>
+          <tr>
+            <th class="sel" rowspan="2">Sélection</th>
+            <th colspan="3" class="head-back">Pour (Back)</th>
+            <th colspan="3" class="head-lay">Contre (Lay)</th>
+          </tr>
+          <tr class="levels">
+            <th class="head-back">3e</th>
+            <th class="head-back">2e</th>
+            <th class="head-back best">Meilleur</th>
+            <th class="head-lay best">Meilleur</th>
+            <th class="head-lay">2e</th>
+            <th class="head-lay">3e</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (s of m.selections; track s.id) {
+            <tr [class.winner]="s.isWinner === true" [class.selected]="selectionId === s.id">
+              <td class="sel">
+                <span class="sel-name">{{ s.name }}</span>
+                <!-- Résultat si cette sélection gagne : rouge avec « - » = perte possible, vert = gain possible.
+                     Pendant la saisie d'un pari, la valeur après ce pari s'affiche après la flèche. -->
+                @let current = profitIfWins(s.id);
+                @let after = (cashOutConfirm() || cashOutHover()) ? cashOutAfter(s.id) : projected(s.id);
+                @if (current !== 0 || after !== null) {
+                  <span class="pnl">
+                    <span [class.pos]="current > 0" [class.neg]="current < 0">{{ current | money }}</span>
+                    @if (after !== null) {
+                      <span class="arrow" aria-label="après ce pari">→</span>
+                      <b [class.pos]="after > 0" [class.neg]="after < 0">{{ after | money }}</b>
+                    }
+                  </span>
+                }
+              </td>
+              @for (c of backCells(s); track $index) {
+                <td class="cell back" [class.best]="$last" [class.empty]="!c" (click)="pick(s, 'BACK', c)">
+                  @if (c) { <b>{{ c.price.toFixed(2) }}</b><span>{{ c.size | money }}</span> }
+                </td>
+              }
+              @for (c of layCells(s); track $index) {
+                <td class="cell lay" [class.best]="$first" [class.empty]="!c" (click)="pick(s, 'LAY', c)">
+                  @if (c) { <b>{{ c.price.toFixed(2) }}</b><span>{{ c.size | money }}</span> }
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+      <p class="hint">
+        Cliquez sur une cote pour préremplir le ticket. Sous chaque sélection : votre résultat si elle gagne
+        (<span class="pos">vert</span> = gain, <span class="neg">rouge avec −</span> = perte), <b>après commission</b>
+        de {{ m.commissionPercent }} % sur le gain net du marché (une perte n'est jamais commissionnée).
+      </p>
+
+      <h2>Mes ordres</h2>
+      <table class="grid">
+        <thead>
+          <tr><th>#</th><th>Sélection</th><th>Type</th><th class="num">Cote</th><th class="num">Mise</th>
+              <th class="num">Appariée</th><th>Statut</th><th></th></tr>
+        </thead>
+        <tbody>
+          @for (o of orders(); track o.id) {
+            <tr>
+              <td>{{ o.id }}</td>
+              <td>{{ selectionName(o.selectionId) }}</td>
+              <td><span class="side" [class]="o.side.toLowerCase()">{{ o.side }}</span></td>
+              <td class="num">{{ o.price.toFixed(2) }}</td>
+              <td class="num">{{ o.size | money }}</td>
+              <td class="num">{{ o.sizeMatched | money }}</td>
+              <td>{{ o.status }}</td>
+              <td>
+                @if (o.status === 'OPEN') { <button type="button" class="link" (click)="cancel(o)">Annuler</button> }
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="8">Aucun ordre sur ce marché</td></tr>
+          }
+        </tbody>
+      </table>
+    </section>
+
+    <aside class="ticket">
+      <h2>Ticket de pari</h2>
+      <form (ngSubmit)="submit()">
+        <div class="seg" role="group" aria-label="Type de pari">
+          <button type="button" [class.on]="side === 'BACK'" class="back" (click)="side = 'BACK'">Back</button>
+          <button type="button" [class.on]="side === 'LAY'" class="lay" (click)="side = 'LAY'">Lay</button>
+        </div>
+
+        <label>Sélection
+          <select name="selection" [(ngModel)]="selectionId">
+            <option [ngValue]="null">— choisir —</option>
+            @for (s of m.selections; track s.id) { <option [ngValue]="s.id">{{ s.name }}</option> }
+          </select>
+        </label>
+
+        <label>{{ side === 'BACK' ? 'Cote' : 'Cote du backer' }}
+          <input name="price" type="number" step="0.01" min="1.01" max="1000" [(ngModel)]="price">
+        </label>
+
+        <label>{{ side === 'BACK' ? 'Mise (€)' : 'Mise du backer (€)' }}
+          <input name="stake" type="number" step="1" min="1" [(ngModel)]="stake">
+        </label>
+
+        <!-- Comme sur Betfair : gain potentiel en vert, montant qu'on peut perdre en rouge précédé d'un « - » -->
+        <dl class="calc">
+          <div>
+            <dt>Gain potentiel <small>(après commission)</small></dt>
+            <dd class="pos">{{ profitCents | money }}</dd>
+          </div>
+          <div>
+            <dt>Perte potentielle @if (side === 'LAY') { <small>(responsabilité)</small> }</dt>
+            <dd class="neg">{{ -liabilityCents | money }}</dd>
+          </div>
+        </dl>
+        <p class="note">Commission de {{ m.commissionPercent }} % sur le gain net du marché. Une perte n'est jamais commissionnée.</p>
+
+        <button type="submit" class="submit" [class]="side.toLowerCase()" [disabled]="!canSubmit">
+          @if (m.status === 'SUSPENDED') { Marché suspendu }
+          @else { Placer le pari {{ side === 'BACK' ? 'Back' : 'Lay' }} }
+        </button>
+      </form>
+
+      @if (message(); as msg) {
+        <p class="msg" [class.error]="msg.error">{{ msg.text }}</p>
+      }
+    </aside>
+  </div>
+} @else {
+  <p>Chargement…</p>
+}
